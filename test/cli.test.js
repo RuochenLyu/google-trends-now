@@ -345,7 +345,7 @@ test("CLI --with-news resolves articles into items[].news (trending, json)", asy
       newsCalls += 1;
       return response(newsBody());
     }
-    if (target.includes("rpcids=i0OFE")) {
+    if (target.includes("/trending?") || target.includes("rpcids=i0OFE")) {
       return response(trendingBodyWithNewsRef());
     }
     throw new Error(`unexpected url ${target}`);

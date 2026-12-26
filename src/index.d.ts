@@ -128,6 +128,7 @@ export function buildTrendingNewsRequest(
   options?: { hl?: string; geo?: string }
 ): { url: string; body: URLSearchParams };
 export function parseBatchexecuteResponse(text: string, rpcId?: string): unknown;
+export function parseTrendingPagePayload(html: string): unknown;
 export function trendingRowsFromPayload(payload: unknown): unknown[];
 export function newsArticlesFromPayload(payload: unknown): unknown[];
 

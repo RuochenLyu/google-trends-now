@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-import { parseBatchexecuteResponse, trendingRowsFromPayload } from "../src/batchexecute.js";
+import {
+  parseBatchexecuteResponse,
+  parseTrendingPagePayload,
+  trendingRowsFromPayload
+} from "../src/batchexecute.js";
 import { normalizeTrendingRow } from "../src/normalize.js";
 
 test("parses batchexecute fixture and normalizes rows", async () => {
@@ -37,4 +41,20 @@ test("parses a length-prefixed (chunked) batchexecute body", () => {
   const rows = trendingRowsFromPayload(parseBatchexecuteResponse(body));
   assert.equal(rows.length, 1);
   assert.equal(rows[0][0], "x");
+});
+
+test("parseBatchexecuteResponse throws on wrb.fr error/null payload", () => {
+  const err7 = `)]}'\n\n[["wrb.fr","i0OFE",null,null,null,[7],"generic"]]`;
+  assert.throws(() => parseBatchexecuteResponse(err7), /empty\/error payload \(code \[7\]\)/u);
+});
+
+test("parseTrendingPagePayload extracts ds:0 array and rejects missing/cross-script blocks", () => {
+  const html = `<script>AF_initDataCallback({key: 'ds:1', data:["US"]});</script><script>AF_initDataCallback({key: 'ds:0', hash: '2', data:[null,[["meta glasses",null,"US",[1798122000],null,null,20000,null,75,["ray ban [meta]"],[16],[]]]]});</script>`;
+  const payload = parseTrendingPagePayload(html);
+  const rows = trendingRowsFromPayload(payload);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0][0], "meta glasses");
+
+  const broken = `<script>AF_initDataCallback({key: 'ds:0', hash: '2'});</script><script>AF_initDataCallback({key: 'ds:2', data:[1,2]});</script>`;
+  assert.throws(() => parseTrendingPagePayload(broken), /did not contain data array/u);
 });

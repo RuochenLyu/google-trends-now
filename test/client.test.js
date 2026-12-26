@@ -85,3 +85,57 @@ test("fetchTrendingNews returns [] for empty refs without fetching", async () =>
   const { fetchTrendingNews } = await import("../src/client.js");
   assert.deepEqual(await fetchTrendingNews([], { fetchImpl: async () => { throw new Error("no"); } }), []);
 });
+
+test("fetchTrendingNow parses inline SSR ds:0 HTML payload (US & JP)", async () => {
+  const html = `<html><script>AF_initDataCallback({key: 'ds:1', hash: '1', data:["United States"]});</script><script>AF_initDataCallback({key: 'ds:0', hash: '2', data:[null,[["meta glasses [2026]",null,"US",[1798122000],null,null,20000,null,75,["ray ban \\"meta\\" glasses"],[16],[],null],["iphone 18e",null,"JP",[1798122000],null,null,20000,null,1000,["アップル iphone 18e"],[18],[],null]]], sideChannel: {}});</script></html>`;
+  let requestedUrl = "";
+  const output = await fetchTrendingNow({
+    geo: "US",
+    hours: 48,
+    category: "shopping",
+    fetchImpl: async (url) => {
+      requestedUrl = String(url);
+      return response(html);
+    }
+  });
+  assert.ok(requestedUrl.includes("trends.google.com/trending?"));
+  assert.equal(output.fetch_status, "success");
+  assert.equal(output.items.length, 1);
+  assert.equal(output.items[0].query, "meta glasses [2026]");
+  assert.deepEqual(output.items[0].trend_breakdown, ['ray ban "meta" glasses']);
+});
+
+test("fetchTrendingNow throws/fails on wrb.fr null error [7] or empty ds:0 raw pool", async () => {
+  const err7 = `)]}'\n\n[["wrb.fr","i0OFE",null,null,null,[7],"generic"]]`;
+  const out1 = await fetchTrendingNow({
+    geo: "US",
+    hours: 48,
+    fallback: "none",
+    fetchImpl: async () => response(err7)
+  });
+  assert.equal(out1.fetch_status, "manual_review_required");
+  assert.match(out1.error, /code \[7\]/u);
+
+  const emptyDs0 = `<script>AF_initDataCallback({key: 'ds:0', hash: '2', data:[null,[]]});</script>`;
+  const out2 = await fetchTrendingNow({
+    geo: "US",
+    hours: 48,
+    fallback: "none",
+    fetchImpl: async () => response(emptyDs0)
+  });
+  assert.equal(out2.fetch_status, "manual_review_required");
+  assert.match(out2.error, /0 raw rows/u);
+});
+
+test("fetchTrendingNow allows empty post-filter result when raw pool is non-empty", async () => {
+  const html = `<script>AF_initDataCallback({key: 'ds:0', hash: '2', data:[null,[["sports event",null,"US",[1798122000],null,null,50000,null,200,[],[17],[]]]]});</script>`;
+  const out = await fetchTrendingNow({
+    geo: "US",
+    hours: 48,
+    category: "technology",
+    fallback: "none",
+    fetchImpl: async () => response(html)
+  });
+  assert.equal(out.fetch_status, "success");
+  assert.equal(out.items.length, 0);
+});

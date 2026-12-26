@@ -15,5 +15,6 @@ export {
   buildTrendingNowRequest,
   newsArticlesFromPayload,
   parseBatchexecuteResponse,
+  parseTrendingPagePayload,
   trendingRowsFromPayload
 } from "./batchexecute.js";

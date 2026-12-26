@@ -1,8 +1,8 @@
 import {
   buildTrendingNewsRequest,
-  buildTrendingNowRequest,
   newsArticlesFromPayload,
   parseBatchexecuteResponse,
+  parseTrendingPagePayload,
   trendingRowsFromPayload
 } from "./batchexecute.js";
 import { TRENDING_NEWS_RPC_ID } from "./constants.js";
@@ -15,29 +15,37 @@ import { normalizeFetchOptions } from "./options.js";
 import { fetchTrendingRss } from "./rss.js";
 import { buildTrendingPageUrl } from "./urls.js";
 
+function parsePrimaryTrendingResponse(text) {
+  const trimmed = String(text ?? "").trimStart();
+  if (trimmed.startsWith(")]}'") || trimmed.includes("\"wrb.fr\"")) {
+    return parseBatchexecuteResponse(text);
+  }
+  return parseTrendingPagePayload(text);
+}
+
 async function fetchGoogleTrendingNow(options) {
-  const { url, body } = buildTrendingNowRequest(options);
+  const url = buildTrendingPageUrl(options);
   const text = await fetchText(url, {
-    method: "POST",
-    body,
+    method: "GET",
     fetchImpl: options.fetchImpl,
     timeoutMs: options.timeoutMs,
     retries: options.retries,
     headers: {
-      accept: "*/*",
-      "content-type": "application/x-www-form-urlencoded;charset=UTF-8",
-      origin: "https://trends.google.com",
-      referer: "https://trends.google.com/trending"
+      accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      "accept-language": options.hl ? `${options.hl},en;q=0.8` : "en-US,en;q=0.9"
     }
   });
-  const parsed = parseBatchexecuteResponse(text);
+  const parsed = parsePrimaryTrendingResponse(text);
   const rows = trendingRowsFromPayload(parsed);
+  if (rows.length === 0) {
+    throw new Error("Google Trending Now returned 0 raw rows");
+  }
   const items = rows.map((row, index) => normalizeTrendingRow(row, {
     position: index + 1,
     geo: options.geo,
     hours: options.hours
   }));
-  // `rawPayload` is the parsed batchexecute payload before normalization; it is
+  // `rawPayload` is the parsed upstream payload before normalization; it is
   // only attached to the envelope when the caller opts in via `includeRaw`.
   return { items, rawPayload: parsed };
 }

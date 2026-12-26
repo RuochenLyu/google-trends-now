@@ -95,40 +95,51 @@ function stripXssiPrefix(text) {
  * @param {string} text
  * @returns {string[]}
  */
+function extractJsonArrayAt(text, start) {
+  if (start < 0 || text[start] !== "[") {
+    return null;
+  }
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let index = start; index < text.length; index += 1) {
+    const char = text[index];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (char === "\\") {
+        escaped = true;
+      } else if (char === "\"") {
+        inString = false;
+      }
+      continue;
+    }
+    if (char === "\"") {
+      inString = true;
+    } else if (char === "[") {
+      depth += 1;
+    } else if (char === "]") {
+      depth -= 1;
+      if (depth === 0) {
+        return { raw: text.slice(start, index + 1), end: index + 1 };
+      }
+    }
+  }
+  return null;
+}
+
 function extractJsonArrays(text) {
   const arrays = [];
   for (let index = 0; index < text.length; index += 1) {
     if (text[index] !== "[") {
       continue;
     }
-    let depth = 0;
-    let inString = false;
-    let escaped = false;
-    const start = index;
-    for (; index < text.length; index += 1) {
-      const char = text[index];
-      if (inString) {
-        if (escaped) {
-          escaped = false;
-        } else if (char === "\\") {
-          escaped = true;
-        } else if (char === "\"") {
-          inString = false;
-        }
-        continue;
-      }
-      if (char === "\"") {
-        inString = true;
-      } else if (char === "[") {
-        depth += 1;
-      } else if (char === "]") {
-        depth -= 1;
-        if (depth === 0) {
-          arrays.push(text.slice(start, index + 1));
-          break;
-        }
-      }
+    const found = extractJsonArrayAt(text, index);
+    if (!found) {
+      break;
     }
+    arrays.push(found.raw);
+    index = found.end - 1;
   }
   return arrays;
 }
@@ -157,6 +168,12 @@ export function parseBatchexecuteResponse(text, rpcId = TRENDING_NOW_RPC_ID) {
       candidate[1] === rpcId
     ));
     if (entry) {
+      if (typeof entry[2] !== "string" || entry[2].trim() === "") {
+        const errorDetail = entry[5] !== undefined && entry[5] !== null
+          ? ` (code ${JSON.stringify(entry[5])})`
+          : "";
+        throw new Error(`Google Trends batchexecute RPC ${rpcId} returned empty/error payload${errorDetail}`);
+      }
       return JSON.parse(entry[2]);
     }
   }
@@ -164,9 +181,40 @@ export function parseBatchexecuteResponse(text, rpcId = TRENDING_NOW_RPC_ID) {
   throw new Error(`Google Trends batchexecute response did not include ${rpcId}`);
 }
 
+/**
+ * Extract the inline SSR `AF_initDataCallback({key: 'ds:0', ..., data: [...]})`
+ * payload from the Google Trends `/trending` HTML page.
+ *
+ * @param {string} html
+ * @returns {unknown}
+ */
+export function parseTrendingPagePayload(html) {
+  const source = String(html ?? "");
+  const keyPattern = /AF_initDataCallback\s*\(\s*\{\s*key\s*:\s*(['"])ds:0\1/gu;
+  const match = keyPattern.exec(source);
+  if (!match) {
+    throw new Error("Google Trends trending page did not contain ds:0 payload");
+  }
+  const afterKey = match.index + match[0].length;
+  const scriptEnd = source.indexOf("</script>", afterKey);
+  const blockEnd = scriptEnd >= 0 ? scriptEnd : source.length;
+  const dataPattern = /\bdata\s*:\s*\[/gu;
+  dataPattern.lastIndex = afterKey;
+  const dataMatch = dataPattern.exec(source);
+  if (!dataMatch || dataMatch.index >= blockEnd) {
+    throw new Error("Google Trends ds:0 callback did not contain data array");
+  }
+  const arrayStart = dataMatch.index + dataMatch[0].length - 1;
+  const extracted = extractJsonArrayAt(source, arrayStart);
+  if (!extracted || extracted.end > blockEnd) {
+    throw new Error("Google Trends ds:0 data array was truncated or malformed");
+  }
+  return JSON.parse(extracted.raw);
+}
+
 export function trendingRowsFromPayload(payload) {
   if (Array.isArray(payload) && Array.isArray(payload[1])) {
-    return payload[1];
+    return payload[1].filter((row) => Array.isArray(row) && typeof row[0] === "string" && row[0].trim() !== "");
   }
   return [];
 }
