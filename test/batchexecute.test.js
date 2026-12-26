@@ -57,4 +57,8 @@ test("parseTrendingPagePayload extracts ds:0 array and rejects missing/cross-scr
 
   const broken = `<script>AF_initDataCallback({key: 'ds:0', hash: '2'});</script><script>AF_initDataCallback({key: 'ds:2', data:[1,2]});</script>`;
   assert.throws(() => parseTrendingPagePayload(broken), /did not contain data array/u);
+
+  // Same-script cross-callback isolation: ds:0 with data:null must NEVER read ds:1's data array in the same <script>
+  const sameScript = `<script>AF_initDataCallback({key:'ds:0',data:null});AF_initDataCallback({key:'ds:1',data:[null,[["Sony WH-1000XM6",null,"JP"]]]});</script>`;
+  assert.throws(() => parseTrendingPagePayload(sameScript), /did not contain data array/u);
 });

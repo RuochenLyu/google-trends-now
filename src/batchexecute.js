@@ -188,6 +188,36 @@ export function parseBatchexecuteResponse(text, rpcId = TRENDING_NOW_RPC_ID) {
  * @param {string} html
  * @returns {unknown}
  */
+function findMatchingObjectEnd(source, openBraceIndex, limit) {
+  let depth = 0;
+  let inQuote = null;
+  let escaped = false;
+  for (let i = openBraceIndex; i < limit; i += 1) {
+    const ch = source[i];
+    if (inQuote) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === "\\") {
+        escaped = true;
+      } else if (ch === inQuote) {
+        inQuote = null;
+      }
+      continue;
+    }
+    if (ch === "\"" || ch === "'") {
+      inQuote = ch;
+    } else if (ch === "{") {
+      depth += 1;
+    } else if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) {
+        return i + 1;
+      }
+    }
+  }
+  return limit;
+}
+
 export function parseTrendingPagePayload(html) {
   const source = String(html ?? "");
   const keyPattern = /AF_initDataCallback\s*\(\s*\{\s*key\s*:\s*(['"])ds:0\1/gu;
@@ -195,9 +225,11 @@ export function parseTrendingPagePayload(html) {
   if (!match) {
     throw new Error("Google Trends trending page did not contain ds:0 payload");
   }
+  const openBrace = source.indexOf("{", match.index);
   const afterKey = match.index + match[0].length;
   const scriptEnd = source.indexOf("</script>", afterKey);
-  const blockEnd = scriptEnd >= 0 ? scriptEnd : source.length;
+  const scriptLimit = scriptEnd >= 0 ? scriptEnd : source.length;
+  const blockEnd = findMatchingObjectEnd(source, openBrace, scriptLimit);
   const dataPattern = /\bdata\s*:\s*\[/gu;
   dataPattern.lastIndex = afterKey;
   const dataMatch = dataPattern.exec(source);
