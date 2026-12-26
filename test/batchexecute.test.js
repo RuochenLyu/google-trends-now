@@ -61,4 +61,39 @@ test("parseTrendingPagePayload extracts ds:0 array and rejects missing/cross-scr
   // Same-script cross-callback isolation: ds:0 with data:null must NEVER read ds:1's data array in the same <script>
   const sameScript = `<script>AF_initDataCallback({key:'ds:0',data:null});AF_initDataCallback({key:'ds:1',data:[null,[["Sony WH-1000XM6",null,"JP"]]]});</script>`;
   assert.throws(() => parseTrendingPagePayload(sameScript), /did not contain data array/u);
+
+  // Reordered object properties ({ hash, key, data } or { data, key }) and fake nested key strings
+  const reordered = `<script>AF_initDataCallback({hash: '1', key: 'ds:1', data: ["key: 'ds:0'"]});AF_initDataCallback({hash: '2', data: [null,[["sony xm6",null,"US"]]], key: 'ds:0'});</script>`;
+  const reorderedRows = trendingRowsFromPayload(parseTrendingPagePayload(reordered));
+  assert.equal(reorderedRows.length, 1);
+  assert.equal(reorderedRows[0][0], "sony xm6");
+});
+
+test("parseTrendingPagePayload skips comments, strings, templates, regexes, empty ds:0, and rejects truncated callbacks", () => {
+  // Comment and string spoofs before real ds:0 callback
+  const spoofed = `<script>
+    /* AF_initDataCallback({key:'ds:0', data:[null,[["fake-comment",null,"US"]]]}); */
+    // AF_initDataCallback({key:'ds:0', data:[null,[["fake-line",null,"US"]]]});
+    const txt = "AF_initDataCallback({key:'ds:0', data:[null,[['fake-str',null,'US']]]})";
+    const tpl = \`AF_initDataCallback({key:'ds:0', data:[null,[["fake-tpl",null,"US"]]]})\`;
+    AF_initDataCallback({
+      key: 'ds:0',
+      sideChannel: { re: /[}]/g, note: "a}b" },
+      data: [null, [["real item", null, "US", [1798122000], null, null, 20000, null, 75, [], [18], []]]]
+    });
+  </script>`;
+  const rows = trendingRowsFromPayload(parseTrendingPagePayload(spoofed));
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0][0], "real item");
+
+  // Earlier empty ds:0 (data: null) does not abort scanning a later valid ds:0 callback
+  const secondValid = `<script>AF_initDataCallback({key:'ds:0', data:null});</script><script>AF_initDataCallback({key:'ds:0', data:[null,[["second ds0",null,"US"]]]});</script>`;
+  assert.equal(trendingRowsFromPayload(parseTrendingPagePayload(secondValid))[0][0], "second ds0");
+
+  // Truncated callback missing closing }) must throw instead of accepting partial data
+  const truncatedBrace = `<script>AF_initDataCallback({key:'ds:0', data:[null,[["cut",null,"US"]]]</script>`;
+  assert.throws(() => parseTrendingPagePayload(truncatedBrace), /truncated or malformed/u);
+
+  const truncatedParen = `<script>AF_initDataCallback({key:'ds:0', data:[null,[["cut",null,"US"]]]}</script>`;
+  assert.throws(() => parseTrendingPagePayload(truncatedParen), /truncated or malformed/u);
 });

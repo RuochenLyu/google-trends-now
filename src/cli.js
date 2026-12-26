@@ -31,11 +31,12 @@ Options:
   --timeout-ms <number>    Default: 30000
   --retries <n>            Retry transient 429/5xx/network failures n times.
                            Default: 0 (off)
-  --include-raw            Attach the pre-normalization batchexecute payload
+  --include-raw            Attach the pre-normalization Trending Now payload
                            as "raw" on the envelope (json format only)
   --with-news <n>          Resolve news articles for the first n items into a
                            "news" field (trending command, json format only;
-                           1-10)
+                           1-10; falls back to [] with a stderr warning if the
+                           upstream w4opAf RPC errors)
   -h, --help               Show this help
   -v, --version            Show the installed version
 
@@ -73,14 +74,27 @@ function parseArgv(argv) {
   const options = {};
   for (let index = 1; index < argv.length; index += 1) {
     const token = argv[index];
+    if (token === "-h" || token === "--help") {
+      return { command: "help", options: {} };
+    }
     if (!token.startsWith("--")) {
       throw new Error(`Unexpected argument: ${token}`);
     }
-    const [rawName, inlineValue] = token.slice(2).split("=", 2);
+    const eqIndex = token.indexOf("=", 2);
+    const rawName = eqIndex >= 0 ? token.slice(2, eqIndex) : token.slice(2);
+    const inlineValue = eqIndex >= 0 ? token.slice(eqIndex + 1) : undefined;
     const name = rawName.replace(/-([a-z])/gu, (_, letter) => letter.toUpperCase());
 
     if (BOOLEAN_FLAGS.has(rawName)) {
-      options[name] = true;
+      if (inlineValue === undefined) {
+        options[name] = true;
+      } else if (inlineValue === "true") {
+        options[name] = true;
+      } else if (inlineValue === "false") {
+        options[name] = false;
+      } else {
+        throw new Error(`Invalid boolean value for --${rawName}: ${inlineValue}`);
+      }
       continue;
     }
     // An explicit `--key=value` value is unambiguous, even if it starts with `--`.
@@ -181,19 +195,30 @@ async function runHealthcheck(options) {
  * Resolve news articles for the first `count` items (capped at the pool size)
  * and attach them as `item.news`. Calls are serial to keep the extra request
  * fan-out gentle on the undocumented endpoint. Items with no `news_refs` (e.g.
- * the RSS fallback path) resolve to `[]` without a network round-trip.
+ * the RSS fallback path) resolve to `[]` without a network round-trip. If the
+ * upstream `w4opAf` RPC rejects the request, degrade gracefully to `[]` and
+ * emit a warning to stderr instead of discarding already-fetched trends.
  */
-async function attachNews(output, count, options) {
+async function attachNews(output, count, options, stderr) {
   const limit = Math.min(count, output.items.length);
+  let warned = false;
   for (let index = 0; index < limit; index += 1) {
     const item = output.items[index];
-    item.news = await fetchTrendingNews(item.news_refs, {
-      hl: options.hl,
-      geo: options.geo,
-      timeoutMs: options.timeoutMs,
-      retries: options.retries,
-      fetchImpl: options.fetchImpl
-    });
+    try {
+      item.news = await fetchTrendingNews(item.news_refs, {
+        hl: options.hl,
+        geo: options.geo,
+        timeoutMs: options.timeoutMs,
+        retries: options.retries,
+        fetchImpl: options.fetchImpl
+      });
+    } catch (error) {
+      item.news = [];
+      if (!warned) {
+        stderr(`google-trends-now: warning: --with-news failed (${error.message}); continuing with empty news arrays\n`);
+        warned = true;
+      }
+    }
   }
 }
 
@@ -221,8 +246,11 @@ export async function main(argv, io = {}) {
     const options = normalizeOptions(rawOptions);
     const fetchImpl = io.fetchImpl ?? io.fetch;
 
-    // News resolution rides on each trending row's `news_refs`, which only the
-    // trending command produces; reject the flag elsewhere rather than no-op.
+    // Raw payload and news resolution only belong to the trending command;
+    // reject both flags elsewhere rather than silently no-oping.
+    if (options.includeRaw && command !== "trending") {
+      throw new Error("--include-raw is only supported by the trending command");
+    }
     if (options.withNews && command !== "trending") {
       throw new Error("--with-news is only supported by the trending command");
     }
@@ -249,7 +277,7 @@ export async function main(argv, io = {}) {
 
     const output = await fetchTrendingNow({ ...options, fetchImpl });
     if (options.withNews) {
-      await attachNews(output, options.withNews, { ...options, fetchImpl });
+      await attachNews(output, options.withNews, { ...options, fetchImpl }, stderr);
     }
     stdout(formatOutput(output, options.format));
     return 0;

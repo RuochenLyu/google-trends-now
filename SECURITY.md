@@ -10,7 +10,7 @@ Supported versions:
 
 | Version | Supported |
 |---|---|
-| 0.x | Best effort |
+| 1.x | Best effort |
 
 Please report security issues **privately** through GitHub's [private vulnerability reporting](https://github.com/RuochenLyu/google-trends-now/security/advisories/new) (Security → Report a vulnerability). Do not open a public issue for a suspected vulnerability, and do not include secrets, tokens, cookies, or private network details in any public issue.
 
@@ -26,7 +26,7 @@ This project will not add code for CAPTCHA bypass, credential harvesting, login 
 
 | 版本 | 支持状态 |
 |---|---|
-| 0.x | Best effort |
+| 1.x | Best effort |
 
 请通过 GitHub 的[私密漏洞报告](https://github.com/RuochenLyu/google-trends-now/security/advisories/new)（Security → Report a vulnerability）**私密**报告安全问题。不要为疑似漏洞创建公开 issue，也不要在任何公开 issue 中包含密钥、token、cookie 或私有网络细节。
 

@@ -26,7 +26,9 @@ function decodeXmlEntities(value) {
         const codePoint = token[1] === "x"
           ? Number.parseInt(token.slice(2), 16)
           : Number.parseInt(token.slice(1), 10);
-        return Number.isFinite(codePoint) ? String.fromCodePoint(codePoint) : match;
+        return Number.isInteger(codePoint) && codePoint >= 0 && codePoint <= 0x10ffff
+          ? String.fromCodePoint(codePoint)
+          : match;
       }
       return Object.hasOwn(NAMED_ENTITIES, token) ? NAMED_ENTITIES[token] : match;
     });
@@ -119,6 +121,11 @@ export async function fetchTrendingRss(options = {}) {
       accept: "application/rss+xml,text/xml,*/*"
     }
   });
+
+  if (!/<rss\b|<channel\b/iu.test(xml)) {
+    const snippet = String(xml ?? "").replace(/\s+/g, " ").trim().slice(0, 160);
+    throw new Error(`Google Trends RSS response did not contain an RSS feed${snippet ? `: ${snippet}` : ""}`);
+  }
 
   // RSS exposes neither category nor status, so those filters are intentionally
   // not applied here; the caller is told via the *_filter_status markers below.

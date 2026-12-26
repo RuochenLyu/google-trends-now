@@ -50,11 +50,11 @@ google-trends-now healthcheck
 | `--fallback` | `rss` `none` | `rss` |
 | `--timeout-ms` | integer | `30000` |
 | `--retries` | integer; retry transient 429/5xx/network failures | `0` |
-| `--include-raw` | flag; attach the pre-normalization batchexecute payload as `raw` (json format only) | off |
-| `--with-news` | integer `1`-`10`; resolve news articles for the first n items into a `news` field (trending command, json format only) | off |
+| `--include-raw` | flag; attach the pre-normalization Trending Now payload as `raw` (json format only) | off |
+| `--with-news` | integer `1`-`10`; resolve news articles for the first n items into a `news` field via `w4opAf` (trending command, json format only; degrades to `[]` with a stderr warning if the upstream RPC errors) | off |
 | `-h, --help` · `-v, --version` | | |
 
-Category filtering is always applied locally against each row's `categories[]`; the request-side category is only an upstream hint. Unknown categories and misspelled flags (e.g. `--categroy`) fail fast rather than being silently ignored.
+Category filtering is applied locally against each row's `categories[]`. Unknown categories and misspelled flags (e.g. `--categroy`) fail fast rather than being silently ignored.
 
 `--retries` opts into a restrained retry that only covers transient 429/5xx/network failures (a 429 honors `Retry-After`, capped at 30s); it is a defense against a single blip, not a way to grind past rate limiting. `--include-raw` and `--with-news` require `--format json` and fail fast otherwise.
 
@@ -77,14 +77,16 @@ const output = await fetchTrendingNow({
 
 console.log(formatMarkdown(output));
 
-const news = await fetchTrendingNews(output.items[0].news_refs.slice(0, 5));
-console.log(news[0]?.title); // resolved article headline
+if (output.items[0]?.news_refs?.length) {
+  const news = await fetchTrendingNews(output.items[0].news_refs.slice(0, 5));
+  console.log(news[0]?.title); // resolved article headline
+}
 
 const rss = await fetchTrendingRss({ geo: "US", limit: 10 });
 console.log(rss.fetch_status); // "rss_limited"
 ```
 
-Also exported: `categories`, `categoryRows`, `normalizeTrendingRow`, `formatJson`, `formatNdjson`, `formatCsv`, `parseTrendingRssXml`, and the low-level `batchexecute` helpers. Full field types ship in the bundled `index.d.ts`.
+Also exported: `categories`, `categoryRows`, `normalizeTrendingRow`, `formatJson`, `formatNdjson`, `formatCsv`, `parseTrendingRssXml`, `parseTrendingPagePayload`, and the low-level `batchexecute` helpers. Full field types ship in the bundled `index.d.ts`.
 
 ## Output schema
 
@@ -116,6 +118,7 @@ Each item:
   start_timestamp: 1783296000, end_timestamp: null,
   active: true,
   trend_breakdown: ["example trend"],
+  news_refs: [{ id: 4704319673, lang: "en", geo: "US" }],
   categories: [{ id: 18, name: "Technology" }],
   explore_url: "https://trends.google.com/trends/explore?...",
   source: "google_trending_now"
@@ -205,11 +208,11 @@ google-trends-now healthcheck
 | `--fallback` | `rss` `none` | `rss` |
 | `--timeout-ms` | 整数 | `30000` |
 | `--retries` | 整数；对瞬时的 429/5xx/网络失败重试 | `0` |
-| `--include-raw` | 布尔开关；在 json 输出的信封上附加 normalize 前的原始 batchexecute payload（`raw` 字段，仅 json 格式） | 关 |
-| `--with-news` | 整数 `1`-`10`；为前 n 条结果解析新闻文章并写入 `news` 字段（仅 trending 命令 + json 格式） | 关 |
+| `--include-raw` | 布尔开关；在 json 输出的信封上附加 normalize 前的原始 Trending Now payload（`raw` 字段，仅 json 格式） | 关 |
+| `--with-news` | 整数 `1`-`10`；通过 `w4opAf` 为前 n 条结果解析新闻文章并写入 `news` 字段（仅 trending 命令 + json 格式；若上游 RPC 报错则输出 stderr 警告并降级为空数组） | 关 |
 | `-h, --help` · `-v, --version` | | |
 
-分类过滤一定基于每条结果返回的 `categories[]` 在本地执行；请求参数里的分类只是上游提示。未知分类和拼错的参数（例如 `--categroy`）会直接报错，而不是被静默忽略。
+分类过滤基于每条结果返回的 `categories[]` 在本地执行。未知分类和拼错的参数（例如 `--categroy`）会直接报错，而不是被静默忽略。
 
 `--retries` 开启的是克制的重试，只覆盖瞬时的 429/5xx/网络失败（429 会尊重 `Retry-After`，封顶 30 秒），用于抵抗单次抖动，而不是绕过限流。`--include-raw` 和 `--with-news` 都要求 `--format json`，否则直接报错。
 
@@ -220,7 +223,7 @@ google-trends-now healthcheck
 ## SDK
 
 ```js
-import { fetchTrendingNow, fetchTrendingRss, formatMarkdown } from "google-trends-now";
+import { fetchTrendingNews, fetchTrendingNow, fetchTrendingRss, formatMarkdown } from "google-trends-now";
 
 const output = await fetchTrendingNow({
   geo: "US",
@@ -232,11 +235,16 @@ const output = await fetchTrendingNow({
 
 console.log(formatMarkdown(output));
 
+if (output.items[0]?.news_refs?.length) {
+  const news = await fetchTrendingNews(output.items[0].news_refs.slice(0, 5));
+  console.log(news[0]?.title);
+}
+
 const rss = await fetchTrendingRss({ geo: "US", limit: 10 });
 console.log(rss.fetch_status); // "rss_limited"
 ```
 
-另外导出：`categories`、`categoryRows`、`normalizeTrendingRow`、`formatJson`、`formatNdjson`、`formatCsv`、`parseTrendingRssXml`，以及底层 `batchexecute` 辅助函数。完整字段类型见随包发布的 `index.d.ts`。
+另外导出：`categories`、`categoryRows`、`normalizeTrendingRow`、`formatJson`、`formatNdjson`、`formatCsv`、`parseTrendingRssXml`、`parseTrendingPagePayload`，以及底层 `batchexecute` 辅助函数。完整字段类型见随包发布的 `index.d.ts`。
 
 ## 输出结构
 
@@ -268,6 +276,7 @@ console.log(rss.fetch_status); // "rss_limited"
   start_timestamp: 1783296000, end_timestamp: null,
   active: true,
   trend_breakdown: ["example trend"],
+  news_refs: [{ id: 4704319673, lang: "en", geo: "US" }],
   categories: [{ id: 18, name: "Technology" }],
   explore_url: "https://trends.google.com/trends/explore?...",
   source: "google_trending_now"

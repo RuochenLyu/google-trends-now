@@ -401,3 +401,75 @@ test("CLI --with-news is rejected outside the trending command", async () => {
   assert.equal(code, 2);
   assert.match(stderr, /--with-news is only supported by the trending command/u);
 });
+
+test("CLI --with-news degrades gracefully to [] with stderr warning when w4opAf errors", async () => {
+  const err7 = `)]}'\n\n[["wrb.fr","w4opAf",null,null,null,[7],"generic"]]`;
+  const fetchImpl = async (url) => {
+    const target = String(url);
+    if (target.includes("rpcids=w4opAf")) {
+      return response(err7);
+    }
+    return response(trendingBodyWithNewsRef());
+  };
+
+  let stdout = "";
+  let stderr = "";
+  const code = await main(["trending", "--with-news", "2", "--format", "json"], {
+    fetchImpl,
+    stdout: (text) => { stdout += text; },
+    stderr: (text) => { stderr += text; }
+  });
+
+  assert.equal(code, 0);
+  const output = JSON.parse(stdout);
+  assert.equal(output.items.length, 2);
+  assert.deepEqual(output.items[0].news, []);
+  assert.deepEqual(output.items[1].news, []);
+  assert.match(stderr, /warning: --with-news failed/u);
+  assert.match(stderr, /code \[7\]/u);
+});
+
+test("CLI subcommand --help and -h print usage without fetching", async () => {
+  for (const argv of [["trending", "--help"], ["trending", "-h"], ["rss", "--help"]]) {
+    let stdout = "";
+    let fetched = false;
+    const code = await main(argv, {
+      fetchImpl: async () => { fetched = true; throw new Error("should not fetch"); },
+      stdout: (text) => { stdout += text; },
+      stderr: () => {}
+    });
+    assert.equal(code, 0);
+    assert.equal(fetched, false);
+    assert.match(stdout, /Usage:/u);
+  }
+});
+
+test("CLI parses --include-raw=false/true, rejects invalid boolean values, and rejects outside trending", async () => {
+  const fixture = await readFile(new URL("./fixtures/batchexecute.txt", import.meta.url), "utf8");
+  let stdout = "";
+  const codeFalse = await main(["trending", "--include-raw=false", "--format", "json"], {
+    fetchImpl: async () => response(fixture),
+    stdout: (text) => { stdout += text; },
+    stderr: () => {}
+  });
+  assert.equal(codeFalse, 0);
+  assert.ok(!("raw" in JSON.parse(stdout)));
+
+  let stderrBad = "";
+  const codeBad = await main(["trending", "--include-raw=maybe", "--format", "json"], {
+    fetchImpl: async () => { throw new Error("should not fetch"); },
+    stdout: () => {},
+    stderr: (text) => { stderrBad += text; }
+  });
+  assert.equal(codeBad, 2);
+  assert.match(stderrBad, /Invalid boolean value for --include-raw/u);
+
+  let stderrRss = "";
+  const codeRss = await main(["rss", "--include-raw", "--format", "json"], {
+    fetchImpl: async () => { throw new Error("should not fetch"); },
+    stdout: () => {},
+    stderr: (text) => { stderrRss += text; }
+  });
+  assert.equal(codeRss, 2);
+  assert.match(stderrRss, /--include-raw is only supported by the trending command/u);
+});

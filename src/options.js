@@ -24,32 +24,42 @@ import { categoryId } from "./categories.js";
  *   timeoutMs: number, retries: number, includeRaw: boolean, fetchImpl?: typeof fetch
  * }}
  */
+function toFiniteNumber(value) {
+  if (typeof value === "string" && value.trim() === "") {
+    return Number.NaN;
+  }
+  return Number(value);
+}
+
 export function normalizeFetchOptions(raw = {}, { validate = true } = {}) {
   // `limit: "all"` (SDK) / `--limit all` (CLI) disables row-pool truncation.
   // Normalized to Infinity so filter.js can slice uniformly.
   const rawLimit = raw.limit ?? DEFAULTS.limit;
-  const limit = typeof rawLimit === "string" && rawLimit.toLowerCase() === "all"
+  const limit = typeof rawLimit === "string" && rawLimit.trim().toLowerCase() === "all"
     ? Infinity
-    : Number(rawLimit);
+    : toFiniteNumber(rawLimit);
 
   const options = {
-    geo: String(raw.geo ?? DEFAULTS.geo).toUpperCase(),
-    hours: Number(raw.hours ?? DEFAULTS.hours),
+    geo: String(raw.geo ?? DEFAULTS.geo).trim().toUpperCase(),
+    hours: toFiniteNumber(raw.hours ?? DEFAULTS.hours),
     category: raw.category ?? DEFAULTS.category,
     status: raw.status ?? DEFAULTS.status,
     sort: raw.sort ?? DEFAULTS.sort,
     limit,
     hl: raw.hl ?? DEFAULTS.hl,
     fallback: raw.fallback ?? DEFAULTS.fallback,
-    timeoutMs: Number(raw.timeoutMs ?? raw.timeout_ms ?? DEFAULTS.timeoutMs),
+    timeoutMs: toFiniteNumber(raw.timeoutMs ?? raw.timeout_ms ?? DEFAULTS.timeoutMs),
     // Extra retry attempts for transient HTTP failures; default 0 (off).
-    retries: Number(raw.retries ?? DEFAULTS.retries),
-    // Attach the pre-normalization batchexecute payload to the envelope.
+    retries: toFiniteNumber(raw.retries ?? DEFAULTS.retries),
+    // Attach the pre-normalization Trending Now payload to the envelope.
     includeRaw: raw.includeRaw === true || raw.include_raw === true,
     fetchImpl: raw.fetchImpl ?? raw.fetch
   };
 
   if (validate) {
+    if (!options.geo) {
+      throw new Error("--geo must be a non-empty country/region code");
+    }
     if (!allowedHours.includes(options.hours)) {
       throw new Error(`--hours must be one of: ${allowedHours.join(", ")}`);
     }
@@ -67,8 +77,8 @@ export function normalizeFetchOptions(raw = {}, { validate = true } = {}) {
     if (options.limit !== Infinity && (!Number.isInteger(options.limit) || options.limit < 0)) {
       throw new Error('--limit must be a non-negative integer or "all"');
     }
-    if (!Number.isFinite(options.timeoutMs) || options.timeoutMs <= 0) {
-      throw new Error("--timeout-ms must be a positive number");
+    if (!Number.isInteger(options.timeoutMs) || options.timeoutMs <= 0) {
+      throw new Error("--timeout-ms must be a positive integer");
     }
     if (!Number.isInteger(options.retries) || options.retries < 0) {
       throw new Error("--retries must be a non-negative integer");
@@ -78,7 +88,7 @@ export function normalizeFetchOptions(raw = {}, { validate = true } = {}) {
     if (options.limit !== Infinity && (!Number.isInteger(options.limit) || options.limit < 0)) {
       options.limit = DEFAULTS.limit;
     }
-    if (!Number.isFinite(options.timeoutMs) || options.timeoutMs <= 0) {
+    if (!Number.isInteger(options.timeoutMs) || options.timeoutMs <= 0) {
       options.timeoutMs = DEFAULTS.timeoutMs;
     }
     if (!Number.isInteger(options.retries) || options.retries < 0) {

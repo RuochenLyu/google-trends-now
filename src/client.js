@@ -17,7 +17,7 @@ import { buildTrendingPageUrl } from "./urls.js";
 
 function parsePrimaryTrendingResponse(text) {
   const trimmed = String(text ?? "").trimStart();
-  if (trimmed.startsWith(")]}'") || trimmed.includes("\"wrb.fr\"")) {
+  if (!trimmed.startsWith("<") && (trimmed.startsWith(")]}'") || trimmed.includes("\"wrb.fr\""))) {
     return parseBatchexecuteResponse(text);
   }
   return parseTrendingPagePayload(text);

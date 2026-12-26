@@ -4,6 +4,9 @@ import { buildExploreUrl } from "./urls.js";
 
 export function timestampFromList(value) {
   if (Array.isArray(value) && value.length > 0) {
+    if (value[0] === null || value[0] === undefined || value[0] === "") {
+      return null;
+    }
     const timestamp = Number(value[0]);
     return Number.isFinite(timestamp) ? Math.trunc(timestamp) : null;
   }
@@ -14,14 +17,15 @@ export function timestampFromList(value) {
 }
 
 export function isoFromTimestamp(value) {
-  if (value === null || value === undefined) {
+  if (value === null || value === undefined || value === "") {
     return null;
   }
   const timestamp = Number(value);
   if (!Number.isFinite(timestamp)) {
     return null;
   }
-  return new Date(timestamp * 1000).toISOString();
+  const date = new Date(timestamp * 1000);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
 export function searchVolumeLabel(value) {

@@ -6,6 +6,43 @@ All notable changes to this project will be documented in this file.
 
 本文件记录项目的重要变化。
 
+## 1.2.0 - 2026-12-26
+
+### English
+- **Primary transport switched to Google Trends `/trending` inline SSR `ds:0` payload**: Google's legacy `batchexecute` `i0OFE` RPC began returning upstream gRPC error `[7]` (`null` payload). `fetchTrendingNow` now fetches `https://trends.google.com/trending?geo=<geo>&hl=<hl>&hours=<hours>` and extracts the inline `AF_initDataCallback({ key: 'ds:0', data: [...] })` payload via a new lexical JS `<script>` parser (`parseTrendingPagePayload`, exported), while preserving compatibility with `batchexecute` fixtures and raising clear errors on `wrb.fr` error codes or 0-row pools.
+- **CLI hardening**:
+  - `--with-news` now degrades gracefully (setting `item.news = []` and writing a single warning to `stderr`) when upstream `w4opAf` rejects the request instead of aborting exit 2 and discarding already-fetched trends.
+  - Subcommand `-h` / `--help` (e.g. `trending --help`) now prints usage without hitting the network.
+  - `--include-raw=true|false` parses explicit boolean values (rejecting invalid values) and rejects `--include-raw` outside the `trending` command.
+- **Parser, filter, HTTP & validation fixes**:
+  - `parseTrendingPagePayload` skips JS comments, strings, template literals, and regex literals, verifies balanced `})` closures, and continues past empty `data: null` `ds:0` callbacks.
+  - `applyFiltersAndSort` (`--sort recency`) now treats `start_timestamp: null` as absent so RSS rows sort by `rss_pub_date`.
+  - `fetchText` retries mid-body stream/timeout errors under the `--retries` budget.
+  - `fetchTrendingRss` validates that the response contains `<rss` or `<channel` instead of silently returning 0 items on HTTP 200 HTML consent/CAPTCHA pages.
+  - `normalizeFetchOptions` rejects empty-string numeric flags (`--limit=`, `--retries=`, `--hours=`, `--timeout-ms=`) and requires a positive integer `--timeout-ms`.
+  - `timestampFromList` / `isoFromTimestamp` guard `[null]` and out-of-range timestamps against corrupting `active` or throwing `RangeError`.
+  - `parseTrendingRssXml` now decodes entities without double-decoding chained entities and preserves valid Unicode code points.
+- **Types, security & CI**:
+  - Exported `parseTrendingPagePayload` and `FetchHttpError` constructor signature in `src/index.d.ts`, marked `buildTrendingNowRequest` as `@deprecated`.
+  - Updated dev dependencies (`npm audit fix`, 0 vulnerabilities), switched CI to strict `npm ci`, and updated `SECURITY.md` supported versions to `1.x`.
+
+### 简体中文
+- **主采集链路切换至 Google Trends `/trending` 页面内联 SSR `ds:0` 数据**：Google 旧版 `batchexecute` `i0OFE` RPC 返回上游错误 `[7]`（空载荷）。`fetchTrendingNow` 现改为抓取 `https://trends.google.com/trending?geo=<geo>&hl=<hl>&hours=<hours>`，通过新增的词法级 `<script>` 解析器（导出 `parseTrendingPagePayload`）提取 `AF_initDataCallback({ key: 'ds:0', data: [...] })` 数据，同时兼容旧 `batchexecute` 测试夹具，并在 `wrb.fr` 错误码或原始 0 行响应时明确报错触发兜底。
+- **CLI 健壮性加固**：
+  - `--with-news` 在上游 `w4opAf` RPC 报错时降级为空数组并向 `stderr` 输出一条警告，不再直接 exit 2 丢弃已抓到的热词。
+  - 子命令后跟 `-h` / `--help`（如 `trending --help`）直接打印帮助信息，不发网络请求。
+  - `--include-raw=true|false` 正确解析显式布尔值（拒绝非法值），并拒绝在 `trending` 以外的子命令使用 `--include-raw`。
+- **解析、排序、HTTP 与参数校验修复**：
+  - `parseTrendingPagePayload` 跳过 JS 注释、字符串、模板字面量与正则字面量，校验完整的 `})` 闭合，并在前置 `ds:0` 的 `data: null` 时继续向后扫描。
+  - 修复 `applyFiltersAndSort`（`--sort recency`）将 `start_timestamp: null` 误算作 `0` 导致 RSS 无法按 `rss_pub_date` 排序的问题。
+  - `fetchText` 将 `response.text()` 纳入重试 `try/catch`，支持响应体传输中断/超时重试。
+  - `fetchTrendingRss` 校验响应体包含 `<rss` 或 `<channel`，防止 HTTP 200 的 HTML 同意页/拦截页静默返回 0 条。
+  - `normalizeFetchOptions` 拒绝空字符串数字参数（`--limit=`、`--retries=`、`--hours=`、`--timeout-ms=`），并要求 `--timeout-ms` 为正整数。
+  - `timestampFromList` / `isoFromTimestamp` 防护 `[null]` 与越界时间戳，避免误判 `active` 或抛出 `RangeError`。
+- **类型、安全与 CI**：
+  - `src/index.d.ts` 补齐 `parseTrendingPagePayload` 导出与 `FetchHttpError` 构造函数签名，标注 `buildTrendingNowRequest` 为 `@deprecated`。
+  - 修复全部 devDependencies 安全告警（`npm audit` 0 漏洞），CI 切换为严格 `npm ci`，`SECURITY.md` 支持版本更新为 `1.x`。
+
 ## 1.1.1 - 2026-07-11
 
 - Add missing category id 1 (`Autos and Vehicles`) to `categoryNames`, and the `autos_and_vehicles` / `beauty_and_fashion` request aliases. Previously rows in category 1 surfaced with the bare name `"1"`.

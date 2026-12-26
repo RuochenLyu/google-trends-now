@@ -105,6 +105,7 @@ export async function fetchText(url, options = {}) {
       (typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(timeoutMs) : undefined);
 
     let response;
+    let text;
     try {
       response = await fetchImpl(url, {
         ...requestOptions,
@@ -115,9 +116,10 @@ export async function fetchText(url, options = {}) {
           ...headers
         }
       });
+      text = await response.text();
     } catch (networkError) {
-      // A thrown fetch is a network-layer failure (DNS, reset, timeout); treat
-      // it as retryable under the same attempt budget as a 5xx.
+      // A thrown fetch or body read is a network-layer failure (DNS, reset,
+      // timeout); treat it as retryable under the same attempt budget as a 5xx.
       if (attempt < maxAttempts) {
         await sleep(backoffMs(attempt));
         continue;
@@ -125,7 +127,6 @@ export async function fetchText(url, options = {}) {
       throw networkError;
     }
 
-    const text = await response.text();
     if (response.ok) {
       return text;
     }

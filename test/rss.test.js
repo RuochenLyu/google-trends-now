@@ -27,10 +27,10 @@ test("parses RSS fixture", async () => {
 
 test("decodes CDATA, named, decimal, and hex entities without double-decoding", () => {
   const xml = "<rss><channel><item><title>"
-    + "<![CDATA[AT&amp;T &#38; &#x263A; &amp;lt; &quot;q&quot;]]>"
+    + "<![CDATA[AT&amp;T &#38; &#x263A; &amp;lt; &quot;q&quot; &#99999999;]]>"
     + "</title></item></channel></rss>";
   const items = parseTrendingRssXml(xml, { geo: "US", hours: 24 });
-  assert.equal(items[0].query, "AT&T & ☺ &lt; \"q\"");
+  assert.equal(items[0].query, "AT&T & ☺ &lt; \"q\" &#99999999;");
 });
 
 test("RSS keeps items when category filtering is unavailable", async () => {

@@ -127,6 +127,19 @@ test("fetchTrendingNow throws/fails on wrb.fr null error [7] or empty ds:0 raw p
   assert.match(out2.error, /0 raw rows/u);
 });
 
+test("fetchTrendingNow parses HTML even when inline JS mentions \"wrb.fr\"", async () => {
+  const html = `<!doctype html><html><script>const rpcTag = "wrb.fr";</script><script>AF_initDataCallback({key: 'ds:0', hash: '2', data:[null,[["sony xm6",null,"US",[1798122000],null,null,50000,null,200,[],[18],[]]]]});</script></html>`;
+  const out = await fetchTrendingNow({
+    geo: "US",
+    hours: 48,
+    fallback: "none",
+    fetchImpl: async () => response(html)
+  });
+  assert.equal(out.fetch_status, "success");
+  assert.equal(out.items.length, 1);
+  assert.equal(out.items[0].query, "sony xm6");
+});
+
 test("fetchTrendingNow allows empty post-filter result when raw pool is non-empty", async () => {
   const html = `<script>AF_initDataCallback({key: 'ds:0', hash: '2', data:[null,[["sports event",null,"US",[1798122000],null,null,50000,null,200,[],[17],[]]]]});</script>`;
   const out = await fetchTrendingNow({

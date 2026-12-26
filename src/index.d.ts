@@ -73,7 +73,7 @@ export interface TrendingNowOptions {
   /** Extra retry attempts for transient (429/5xx/network) failures. Default: 0. */
   retries?: number;
   /**
-   * Attach the parsed batchexecute payload (pre-normalization) as `raw` on the
+   * Attach the pre-normalization Trending Now payload as `raw` on the
    * envelope. Google-path only; fallback/failure envelopes carry `raw: null`.
    */
   includeRaw?: boolean;
@@ -120,6 +120,11 @@ export function parseTrendingRssXml(
   options?: { geo?: string; hours?: number }
 ): TrendingNowItem[];
 
+/**
+ * @deprecated Legacy `batchexecute` `i0OFE` RPC helper kept for backwards
+ * compatibility; `fetchTrendingNow` now reads the public `/trending` page SSR
+ * `ds:0` payload because `i0OFE` began returning upstream error `[7]`.
+ */
 export function buildTrendingNowRequest(
   options?: TrendingNowOptions
 ): { url: string; body: URLSearchParams };
@@ -134,6 +139,10 @@ export function newsArticlesFromPayload(payload: unknown): unknown[];
 
 /** Structured error thrown by the HTTP layer on a non-2xx response. */
 export class FetchHttpError extends Error {
+  constructor(
+    message: string,
+    details: { status: number; url: string; bodySnippet: string }
+  );
   status: number;
   url: string;
   bodySnippet: string;

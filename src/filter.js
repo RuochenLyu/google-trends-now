@@ -7,8 +7,11 @@ function numericValue(value) {
 }
 
 function recencyValue(item) {
-  if (Number.isFinite(Number(item.start_timestamp))) {
-    return Number(item.start_timestamp);
+  if (item.start_timestamp !== null && item.start_timestamp !== undefined && item.start_timestamp !== "") {
+    const timestamp = Number(item.start_timestamp);
+    if (Number.isFinite(timestamp)) {
+      return timestamp;
+    }
   }
   if (item.started_at) {
     const timestamp = Date.parse(item.started_at);

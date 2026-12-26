@@ -14,7 +14,8 @@ test("applies defaults", () => {
 });
 
 test("uppercases geo so the SDK matches CLI behavior", () => {
-  assert.equal(normalizeFetchOptions({ geo: "gb" }).geo, "GB");
+  assert.equal(normalizeFetchOptions({ geo: " gb " }).geo, "GB");
+  assert.throws(() => normalizeFetchOptions({ geo: "   " }), /--geo/u);
 });
 
 test("resolves the timeout_ms and fetch aliases", () => {
